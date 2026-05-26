@@ -1,0 +1,2 @@
+# 本專案僅使用 Python 標準庫，無外部依賴。
+# 留此檔讓 Vercel Python runtime 偵測為 Python 專案。

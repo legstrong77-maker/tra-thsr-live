@@ -1,0 +1,1683 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>列車狀態 — 台鐵 / 高鐵即時資訊</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #f4efe6;
+    --panel: #ffffff;
+    --ink: #161412;
+    --ink-2: #4b463f;
+    --ink-3: #8a847b;
+    --line: #e1dbd0;
+    --line-soft: #ede8de;
+    --red: #c8362c;
+    --red-dark: #9b2820;
+    --red-tint: #fbeae8;
+    --gold: #c9a45c;
+    --green: #4a7c4e;
+    --amber: #b87810;
+    --blue: #1d4e89;
+    --shadow-sm: 0 1px 2px rgba(20,16,12,0.04), 0 0 0 1px rgba(20,16,12,0.05);
+    --shadow-md: 0 6px 24px -8px rgba(20,16,12,0.12), 0 2px 6px -2px rgba(20,16,12,0.06);
+    --shadow-lg: 0 24px 48px -16px rgba(20,16,12,0.16), 0 8px 16px -8px rgba(20,16,12,0.08);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Noto Sans TC", "PingFang TC", -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: "Noto Serif TC", serif; }
+  .mono { font-family: "JetBrains Mono", "Consolas", monospace; }
+  a { color: var(--red); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* HEADER */
+  header { background: var(--ink); color: #f4efe6; position: relative; overflow: hidden; }
+  header::before {
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 90% 10%, rgba(200,54,44,0.25), transparent 60%),
+      radial-gradient(ellipse 40% 40% at 10% 90%, rgba(201,164,92,0.15), transparent 60%);
+    pointer-events: none;
+  }
+  .nav-bar {
+    position: relative; z-index: 1;
+    max-width: 1180px; margin: 0 auto; padding: 18px 32px;
+    display: flex; align-items: center; gap: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px;
+    font-family: "Noto Serif TC", serif; font-weight: 700; font-size: 18px;
+    letter-spacing: 1px; }
+  .brand-mark { width: 28px; height: 28px; border-radius: 50%;
+    background: var(--red);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 14px; font-weight: 700;
+    font-family: "Noto Serif TC", serif; }
+  .brand-sub { font-family: "Noto Sans TC", sans-serif; font-weight: 400;
+    font-size: 11px; color: rgba(244,239,230,0.5); letter-spacing: 2px; margin-left: 8px; }
+  nav.tabs { display: flex; gap: 4px; margin-left: 32px; flex: 1; }
+  nav.tabs button {
+    background: transparent; border: 0; padding: 8px 14px;
+    color: rgba(244,239,230,0.55); font-size: 13px; cursor: pointer;
+    font-family: inherit; border-radius: 4px; transition: all 0.15s;
+  }
+  nav.tabs button:hover { color: rgba(244,239,230,0.9); }
+  nav.tabs button.active { color: #fff; background: rgba(255,255,255,0.08); }
+  .hd-status { display: flex; align-items: center; gap: 10px;
+    font-size: 12px; color: rgba(244,239,230,0.6); }
+  .hd-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+  .hd-dot.ok { background: #6abf6e; box-shadow: 0 0 8px #6abf6e; }
+  .hd-dot.bad { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .hd-btn {
+    border: 1px solid rgba(244,239,230,0.2); background: transparent;
+    color: rgba(244,239,230,0.85); padding: 7px 14px; font-size: 12px;
+    cursor: pointer; font-family: inherit; border-radius: 4px;
+  }
+  .hd-btn:hover { background: rgba(244,239,230,0.08); color: #fff; }
+
+  /* HERO */
+  .hero { position: relative; z-index: 1;
+    max-width: 1180px; margin: 0 auto; padding: 36px 32px 56px; }
+  .hero-eyebrow { color: var(--gold); font-size: 11px; letter-spacing: 3px;
+    text-transform: uppercase; margin-bottom: 16px; font-weight: 500; }
+  .hero h1 { font-family: "Noto Serif TC", serif; font-weight: 700;
+    font-size: 44px; line-height: 1.2; margin: 0 0 14px 0;
+    color: #fff; letter-spacing: 1px; max-width: 720px; }
+  .hero h1 em { font-style: normal; color: var(--red); }
+  .hero-sub { color: rgba(244,239,230,0.7); font-size: 15px;
+    max-width: 560px; margin: 0; }
+  .hero-tags { margin-top: 22px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .hero-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px; font-size: 11px;
+    border: 1px solid rgba(244,239,230,0.15); color: rgba(244,239,230,0.7);
+    border-radius: 999px; letter-spacing: 1px;
+  }
+  .hero-tag::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--gold); }
+
+  /* MAIN */
+  main { max-width: 1180px; margin: -32px auto 0; padding: 0 32px 64px;
+    position: relative; z-index: 2; }
+
+  .notice { background: linear-gradient(to right, var(--red-tint), #fff4f1);
+    border: 1px solid #f0c8c2; border-left: 4px solid var(--red);
+    padding: 14px 18px; font-size: 13px; color: var(--ink-2);
+    border-radius: 6px; margin-bottom: 18px; box-shadow: var(--shadow-sm); }
+  .notice b { color: var(--red-dark); }
+  .notice a { color: var(--red-dark); text-decoration: underline; }
+
+  .card { background: var(--panel); border-radius: 10px;
+    box-shadow: var(--shadow-md); margin-bottom: 22px;
+    transition: box-shadow 0.2s; }
+  .card:hover { box-shadow: var(--shadow-lg); }
+  .card-head { padding: 18px 24px 0; display: flex;
+    align-items: baseline; gap: 14px; }
+  .card-num { font-family: "Noto Serif TC", serif; font-weight: 700;
+    color: var(--red); border: 1px solid var(--red); border-radius: 50%;
+    width: 26px; height: 26px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; flex-shrink: 0; }
+  .card h2 { margin: 0; font-family: "Noto Serif TC", serif; font-weight: 700;
+    font-size: 19px; letter-spacing: 0.5px; flex: 1; }
+  .card-meta { font-size: 11px; color: var(--ink-3); letter-spacing: 1.5px;
+    text-transform: uppercase; }
+  .card-body { padding: 14px 24px 22px; }
+  .card-body .desc { color: var(--ink-2); font-size: 13px; margin: 0 0 18px 0;
+    padding-bottom: 16px; border-bottom: 1px dashed var(--line); }
+
+  /* FORM */
+  .form-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
+  .field { display: flex; flex-direction: column; }
+  label { font-size: 11px; color: var(--ink-3); margin-bottom: 6px;
+    letter-spacing: 1.5px; text-transform: uppercase; font-weight: 500; }
+  input, select {
+    background: #fafaf6; border: 1px solid var(--line);
+    color: var(--ink); padding: 9px 12px; font-size: 14px;
+    min-width: 150px; font-family: inherit; border-radius: 6px;
+    transition: all 0.15s;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--red); background: #fff;
+    box-shadow: 0 0 0 3px rgba(200,54,44,0.1); }
+
+  .btn { background: var(--ink); color: #fff; border: 0;
+    padding: 10px 22px; font-size: 13px; cursor: pointer;
+    font-family: inherit; font-weight: 500; letter-spacing: 1px;
+    border-radius: 6px; transition: all 0.15s;
+    box-shadow: 0 2px 6px rgba(20,16,12,0.15); }
+  .btn:hover { background: #2a2520; transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(20,16,12,0.2); }
+  .btn.primary { background: var(--red); }
+  .btn.primary:hover { background: var(--red-dark); }
+  .btn.ghost { background: #fff; color: var(--ink-2);
+    border: 1px solid var(--line); box-shadow: none; }
+  .btn.ghost:hover { border-color: var(--ink-3); color: var(--ink); transform: none; }
+  .btn.small { padding: 6px 12px; font-size: 12px; letter-spacing: 0.5px; }
+
+  /* TABLE */
+  .table-wrap { margin-top: 14px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { background: #faf6ed; color: var(--ink-2);
+    padding: 11px 14px; font-weight: 500; text-align: left;
+    font-size: 11px; letter-spacing: 1.5px;
+    border-bottom: 1px solid var(--line); text-transform: uppercase; }
+  tbody td { padding: 11px 14px; border-bottom: 1px solid var(--line-soft); }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: #fbf8f1; }
+  td.train-no { font-family: "JetBrains Mono", monospace; font-weight: 600; color: var(--red-dark); }
+  td.time { font-family: "JetBrains Mono", monospace; }
+
+  /* SEAT */
+  .seat-cell { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seat-pill { display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 4px; font-size: 11px;
+    font-weight: 500; letter-spacing: 0.5px; }
+  .seat-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; }
+  .seat-pill.s0 { background: #e8f3e9; color: var(--green); }
+  .seat-pill.s0::before { background: var(--green); }
+  .seat-pill.s1 { background: #fdf2e1; color: var(--amber); }
+  .seat-pill.s1::before { background: var(--amber); }
+  .seat-pill.s2 { background: var(--red-tint); color: var(--red-dark); }
+  .seat-pill.s2::before { background: var(--red-dark); }
+  .seat-pill.s3 { background: #efece6; color: var(--ink-3); }
+  .seat-pill.s3::before { background: var(--ink-3); }
+  .seat-pill.s-1 { background: #f0eddf; color: var(--ink-3); }
+  .seat-pill.s-1::before { background: var(--ink-3); }
+
+  .empty { color: var(--ink-3); text-align: center; padding: 36px;
+    font-size: 13px; font-style: italic; }
+  .err { background: #fdeeec; color: var(--red-dark);
+    border: 1px solid #f3cbc6; padding: 12px 16px;
+    border-radius: 6px; font-size: 13px; }
+
+  /* EVENTS */
+  .event-list { padding: 0; }
+  .event-row { padding: 12px 24px; border-bottom: 1px solid var(--line-soft);
+    font-size: 13px; display: flex; align-items: center; gap: 14px; }
+  .event-row:last-child { border-bottom: 0; }
+  .event-row:hover { background: #fbf8f1; }
+  .event-row .ts { color: var(--ink-3); font-family: "JetBrains Mono", monospace;
+    font-size: 11px; flex: 0 0 70px; }
+  .event-row .tag-kind { flex: 0 0 80px; font-size: 11px; color: var(--ink-3); letter-spacing: 1px; }
+  .event-row .msg { flex: 1; color: var(--ink-2); }
+
+  .hidden { display: none !important; }
+
+  /* HELP */
+  .help h3 { font-family: "Noto Serif TC", serif;
+    font-size: 15px; margin: 24px 0 10px;
+    color: var(--ink); font-weight: 700; }
+  .help h3:first-child { margin-top: 0; }
+  .help h3 .badge { display: inline-block; font-family: "Noto Sans TC", sans-serif;
+    font-size: 10px; font-weight: 500; letter-spacing: 1px;
+    padding: 2px 8px; border-radius: 3px; margin-left: 8px;
+    vertical-align: middle; }
+  .help h3 .badge.yes { background: #e8f3e9; color: var(--green); }
+  .help h3 .badge.no { background: var(--red-tint); color: var(--red-dark); }
+  .help ul { margin: 0 0 10px 0; padding-left: 22px; }
+  .help li { margin-bottom: 6px; color: var(--ink-2); }
+  code { background: #f3eee2; padding: 2px 6px; border-radius: 3px;
+    font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--red-dark); }
+
+  #config-panel.card { border: 2px solid var(--red); }
+
+  /* MAP */
+  #map { height: 600px; border-radius: 6px; border: 1px solid var(--line); }
+  .map-controls {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .map-legend {
+    display: flex; gap: 16px; font-size: 12px; color: var(--ink-2);
+  }
+  .map-legend span {
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .legend-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(20,16,12,0.3);
+  }
+  .legend-dot.tra { background: var(--red); }
+  .legend-dot.thsr { background: var(--blue); }
+  .leaflet-popup-content {
+    font-family: "Noto Sans TC", sans-serif; font-size: 13px;
+    margin: 12px 14px;
+  }
+  .leaflet-popup-content b {
+    font-family: "Noto Serif TC", serif; font-size: 15px;
+  }
+  .popup-actions {
+    margin-top: 10px; display: flex; gap: 6px;
+  }
+  .popup-btn {
+    background: var(--ink); color: #fff; border: 0;
+    padding: 5px 10px; font-size: 11px; cursor: pointer;
+    font-family: inherit; border-radius: 4px;
+  }
+  .popup-btn.red { background: var(--red); }
+
+  /* COMBOBOX (自製可搜尋下拉) */
+  .combobox {
+    position: relative; display: inline-flex; flex-direction: column;
+  }
+  .combobox-input {
+    display: flex; align-items: stretch;
+    background: #fafaf6; border: 1px solid var(--line);
+    border-radius: 6px; transition: all 0.15s;
+  }
+  .combobox-input:focus-within {
+    border-color: var(--red); background: #fff;
+    box-shadow: 0 0 0 3px rgba(200,54,44,0.1);
+  }
+  body[data-theme="dark"] .combobox-input { background: #1f1c19; }
+  body[data-theme="dark"] .combobox-input:focus-within { background: #25201c; }
+  .combobox input.cbi {
+    background: transparent; border: 0; padding: 9px 10px 9px 12px;
+    flex: 1; min-width: 130px; font-size: 14px;
+    font-family: inherit; color: inherit; box-shadow: none;
+  }
+  .combobox input.cbi:focus { outline: none; box-shadow: none; }
+  .combobox .cb-arrow {
+    background: transparent; border: 0; padding: 0 12px;
+    color: var(--ink-3); cursor: pointer; font-size: 11px;
+    border-left: 1px solid var(--line-soft);
+    box-shadow: none; transition: color 0.15s;
+  }
+  .combobox .cb-arrow:hover { color: var(--ink); transform: none; box-shadow: none; }
+  .combobox-list {
+    position: absolute; top: 100%; left: 0; right: 0; z-index: 100;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; box-shadow: var(--shadow-md);
+    max-height: 280px; overflow-y: auto; margin-top: 4px;
+    display: none;
+  }
+  .combobox.open .combobox-list { display: block; }
+  .cb-item {
+    padding: 8px 14px; cursor: pointer; font-size: 13px;
+    border-bottom: 1px solid var(--line-soft);
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 12px;
+  }
+  .cb-item:last-child { border-bottom: 0; }
+  .cb-item:hover, .cb-item.active { background: #f8f3e6; }
+  body[data-theme="dark"] .cb-item:hover,
+  body[data-theme="dark"] .cb-item.active { background: #2c2622; }
+  .cb-item .en {
+    color: var(--ink-3); font-size: 11px; font-family: "JetBrains Mono", monospace;
+    letter-spacing: 0.5px;
+  }
+  .cb-item .id {
+    color: var(--ink-3); font-size: 11px; font-family: "JetBrains Mono", monospace;
+    background: var(--bg); padding: 1px 6px; border-radius: 3px;
+  }
+  .cb-empty {
+    padding: 14px; text-align: center; color: var(--ink-3);
+    font-size: 12px; font-style: italic;
+  }
+
+  /* SEG (small segmented control) */
+  .seg {
+    display: inline-flex; border: 1px solid var(--line);
+    border-radius: 6px; overflow: hidden; background: #fff;
+  }
+  .seg button {
+    background: transparent; border: 0; padding: 7px 14px;
+    font-size: 12px; cursor: pointer; color: var(--ink-2);
+    font-family: inherit; letter-spacing: 0.5px;
+  }
+  .seg button.active { background: var(--ink); color: #fff; }
+
+  /* DRAWER */
+  .drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(20,16,12,0.5);
+    z-index: 999; opacity: 0; pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; width: 480px; max-width: 95vw;
+    height: 100vh; background: var(--panel);
+    box-shadow: -16px 0 32px -8px rgba(20,16,12,0.2);
+    z-index: 1000; transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+    overflow-y: auto; display: flex; flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 22px 24px; border-bottom: 1px solid var(--line-soft);
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  }
+  .drawer-head h3 {
+    margin: 0; font-family: "Noto Serif TC", serif;
+    font-size: 22px; font-weight: 700;
+  }
+  .drawer-close {
+    background: transparent; border: 0; cursor: pointer;
+    font-size: 22px; color: var(--ink-3); margin-left: auto;
+    padding: 0; line-height: 1;
+  }
+  .drawer-close:hover { color: var(--ink); }
+  .drawer-meta {
+    font-size: 12px; color: var(--ink-3); letter-spacing: 1px;
+    padding: 0 24px 14px; border-bottom: 1px dashed var(--line);
+  }
+  .drawer-body { padding: 18px 24px; flex: 1; }
+  .stop-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 0; border-bottom: 1px dashed var(--line-soft);
+  }
+  .stop-row:last-child { border-bottom: 0; }
+  .stop-seq {
+    flex: 0 0 28px; height: 28px; border-radius: 50%;
+    background: var(--bg); color: var(--ink-2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-family: "JetBrains Mono", monospace;
+  }
+  .stop-row.is-origin .stop-seq,
+  .stop-row.is-dest .stop-seq { background: var(--red); color: #fff; }
+  .stop-name { flex: 1; font-size: 14px; }
+  .stop-row.is-origin .stop-name,
+  .stop-row.is-dest .stop-name { font-weight: 700; color: var(--red-dark); }
+  .stop-time {
+    font-family: "JetBrains Mono", monospace; font-size: 13px;
+    color: var(--ink-2);
+  }
+  .stop-time .a { color: var(--ink-3); margin-right: 6px; font-size: 11px; }
+
+  /* FARE */
+  .fare-block { margin-top: 14px; }
+  .fare-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px; margin-top: 10px;
+  }
+  .fare-card {
+    background: linear-gradient(135deg, #fff, #faf6ed);
+    border: 1px solid var(--line);
+    padding: 14px; border-radius: 6px;
+  }
+  .fare-card .ft {
+    font-family: "Noto Serif TC", serif; font-weight: 700;
+    font-size: 14px; color: var(--ink); margin-bottom: 4px;
+  }
+  .fare-card .fdist {
+    font-size: 11px; color: var(--ink-3); margin-bottom: 8px;
+    font-family: "JetBrains Mono", monospace;
+  }
+  .fare-card .fline {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 13px; padding: 4px 0;
+    border-top: 1px dashed var(--line-soft);
+  }
+  .fare-card .fline span:first-child { color: var(--ink-3); }
+  .fare-card .fline .price {
+    font-family: "JetBrains Mono", monospace; font-weight: 600;
+    color: var(--red-dark); font-size: 15px;
+  }
+
+  /* FAVORITES */
+  .fav-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 16px; background: #f9f5ea;
+    border: 1px solid var(--line-soft); border-radius: 6px;
+    margin-bottom: 14px;
+  }
+  .fav-label {
+    font-size: 11px; color: var(--ink-3); letter-spacing: 1.5px;
+    text-transform: uppercase; margin-right: 4px;
+  }
+  .fav-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px 4px 12px; background: #fff;
+    border: 1px solid var(--line); border-radius: 999px;
+    font-size: 13px; cursor: pointer; transition: all 0.15s;
+  }
+  .fav-chip:hover { border-color: var(--red); color: var(--red-dark); }
+  .fav-chip .x {
+    color: var(--ink-3); font-size: 14px; line-height: 1;
+    padding: 0 2px; opacity: 0.6;
+  }
+  .fav-chip .x:hover { color: var(--red); opacity: 1; }
+  .fav-empty { font-size: 12px; color: var(--ink-3); font-style: italic; }
+
+  /* NEXT-DEPART HIGHLIGHT */
+  tbody tr.next-departure td {
+    background: linear-gradient(to right, #fff7e1, transparent 50%);
+    font-weight: 500;
+  }
+  tbody tr.next-departure td:first-child::before {
+    content: "▶ "; color: var(--red); font-size: 11px;
+  }
+  tbody tr.past td { opacity: 0.45; }
+
+  /* CLICKABLE TRAIN NO */
+  td.train-no.clickable { cursor: pointer; text-decoration: underline dotted; }
+  td.train-no.clickable:hover { color: var(--red); }
+
+  /* NOTIFICATION TOGGLE */
+  .notif-toggle {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--ink-3); letter-spacing: 1px;
+    padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px;
+    cursor: pointer; background: #fff;
+  }
+  .notif-toggle.on { background: #e8f3e9; color: var(--green); border-color: #c8e1c9; }
+
+  /* DELAY BOARD */
+  .delay-row {
+    display: grid;
+    grid-template-columns: 60px 90px 1fr 80px;
+    gap: 10px; padding: 8px 0;
+    border-bottom: 1px dashed var(--line-soft);
+    font-size: 13px; align-items: center;
+  }
+  .delay-row:last-child { border-bottom: 0; }
+  .delay-min {
+    font-family: "JetBrains Mono", monospace; font-weight: 700;
+    text-align: right; padding-right: 4px;
+  }
+  .delay-min.bad { color: var(--red); }
+  .delay-min.warn { color: var(--amber); }
+  .delay-train {
+    font-family: "JetBrains Mono", monospace; font-weight: 600;
+    color: var(--red-dark);
+  }
+  .delay-status { color: var(--ink-3); font-size: 11px; letter-spacing: 1px; }
+
+  /* CSV / EXPORT */
+  .table-toolbar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 14px; margin-bottom: 6px;
+  }
+  .table-toolbar .count {
+    color: var(--ink-3); font-size: 12px; letter-spacing: 1px;
+  }
+  .icon-btn {
+    background: #fff; border: 1px solid var(--line);
+    padding: 5px 12px; font-size: 12px; cursor: pointer;
+    color: var(--ink-2); border-radius: 4px; font-family: inherit;
+    letter-spacing: 0.5px;
+  }
+  .icon-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+
+  /* MAP: train marker animation */
+  .train-pulse {
+    width: 16px; height: 16px;
+    background: #fff; border: 3px solid var(--red);
+    border-radius: 50%;
+    box-shadow: 0 0 0 0 rgba(200,54,44,0.6);
+    animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(200,54,44,0.6); }
+    70% { box-shadow: 0 0 0 16px rgba(200,54,44,0); }
+    100% { box-shadow: 0 0 0 0 rgba(200,54,44,0); }
+  }
+
+  /* DARK MODE */
+  body[data-theme="dark"] {
+    --bg: #1a1715;
+    --panel: #25201c;
+    --ink: #f0e9df;
+    --ink-2: #c2b8a8;
+    --ink-3: #7d756a;
+    --line: #3a342e;
+    --line-soft: #2d2825;
+    --red-tint: #3a1a18;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,255,255,0.04);
+    --shadow-md: 0 6px 24px -8px rgba(0,0,0,0.5), 0 2px 6px -2px rgba(0,0,0,0.3);
+    --shadow-lg: 0 24px 48px -16px rgba(0,0,0,0.7);
+  }
+  body[data-theme="dark"] input,
+  body[data-theme="dark"] select {
+    background: #1f1c19; color: var(--ink);
+  }
+  body[data-theme="dark"] thead th { background: #2c2622; }
+  body[data-theme="dark"] tbody tr:hover td { background: #2a2521; }
+  body[data-theme="dark"] .fare-card {
+    background: linear-gradient(135deg, #2c2622, #232019);
+  }
+  body[data-theme="dark"] .fav-bar { background: #2a2521; }
+  body[data-theme="dark"] .fav-chip { background: #1f1c19; }
+  body[data-theme="dark"] .icon-btn { background: #2a2521; }
+  body[data-theme="dark"] code { background: #2c2622; }
+  body[data-theme="dark"] .stop-seq { background: #2a2521; }
+  body[data-theme="dark"] tbody tr.next-departure td {
+    background: linear-gradient(to right, #3d2f12, transparent 50%);
+  }
+  body[data-theme="dark"] .notif-toggle { background: #25201c; color: var(--ink-2); }
+
+  /* SHORTCUT HINT */
+  .kbd {
+    display: inline-block; padding: 1px 6px; font-size: 11px;
+    background: #faf6ed; border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 3px; font-family: "JetBrains Mono", monospace;
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 30px; }
+    .nav-bar { flex-wrap: wrap; gap: 12px; padding: 16px 20px; }
+    nav.tabs { margin-left: 0; order: 3; width: 100%; overflow-x: auto; }
+    main { padding: 0 20px 32px; }
+    .hero { padding: 24px 20px 40px; }
+    #map { height: 400px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav-bar">
+    <div class="brand">
+      <div class="brand-mark">鐵</div>
+      <span>列車狀態</span>
+      <span class="brand-sub">TRAIN STATUS</span>
+    </div>
+    <nav class="tabs">
+      <button class="active" data-tab="tra">台鐵</button>
+      <button data-tab="thsr">高鐵</button>
+      <button data-tab="map">地圖</button>
+      <button data-tab="watch">監控</button>
+      <button data-tab="help">說明</button>
+    </nav>
+    <div class="hd-status">
+      <span class="hd-dot" id="hd-dot"></span>
+      <span id="cred-tag">確認中</span>
+    </div>
+    <button class="hd-btn" onclick="toggleTheme()" id="theme-btn">夜</button>
+    <button class="hd-btn" onclick="showConfig()">設定金鑰</button>
+  </div>
+  <div class="hero">
+    <div class="hero-eyebrow">REAL-TIME RAIL DATA</div>
+    <h1 class="serif">即時掌握雙鐵<em>動態與座位狀態</em></h1>
+    <p class="hero-sub">透過 TDX 軌道 API，查詢台鐵時刻與動態、高鐵對號座剩餘狀態，並監控退票釋出時的座位變化。</p>
+    <div class="hero-tags">
+      <span class="hero-tag">台鐵時刻表</span>
+      <span class="hero-tag">單站到離站動態</span>
+      <span class="hero-tag">高鐵剩餘座位</span>
+      <span class="hero-tag" data-local-only>退票釋出通知</span>
+      <span class="hero-tag">全站地圖</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<div id="nokey" class="notice hidden">
+  <b>尚未設定 TDX 金鑰。</b>請按右上角「設定金鑰」按鈕填入。免費金鑰申請：
+  <a href="https://tdx.transportdata.tw/register" target="_blank">tdx.transportdata.tw/register</a>。
+</div>
+
+<div id="config-panel" class="card hidden">
+  <div class="card-head">
+    <div class="card-num">＊</div>
+    <h2 class="serif">設定 TDX 金鑰</h2>
+  </div>
+  <div class="card-body">
+    <p class="desc">金鑰寫到本機 <code id="cfg-path"></code>，不會外傳。</p>
+    <div class="form-row">
+      <div class="field"><label>Client Id</label><input id="cfg-id" type="text" style="min-width:300px" /></div>
+      <div class="field"><label>Client Secret</label><input id="cfg-secret" type="password" style="min-width:300px" /></div>
+      <button class="btn primary" onclick="saveConfig()">儲存</button>
+      <button class="btn ghost" onclick="hideConfig()">取消</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- 台鐵 -->
+<section id="tab-tra">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-num">壹</div>
+      <h2 class="serif">區間時刻</h2>
+      <span class="card-meta">每 4 小時更新</span>
+    </div>
+    <div class="card-body">
+      <p class="desc">輸入起站、訖站與日期，列出當日所有車次。<span class="kbd">Enter</span> 送出。可直接打字過濾車站，或切「地圖」tab 點站。</p>
+      <div class="fav-bar" id="fav-tra"></div>
+      <div class="form-row">
+        <div class="field"><label>起站</label>
+          <input id="tra-o" data-cb-sys="tra" value="台北" placeholder="輸入 / 選擇車站" /></div>
+        <div class="field"><label>訖站</label>
+          <input id="tra-d" data-cb-sys="tra" value="台中" placeholder="輸入 / 選擇車站" /></div>
+        <div class="field"><label>日期</label><input id="tra-date" type="date" /></div>
+        <button class="btn primary" onclick="queryOD()">查詢</button>
+        <button class="btn ghost" onclick="favAdd('tra')" title="加入常用">★ 加收藏</button>
+      </div>
+      <div id="tra-od-result"></div>
+      <div id="tra-fare" class="fare-block"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="card-num">貳</div>
+      <h2 class="serif">單站動態</h2>
+      <span class="card-meta">延遲約 2 分鐘</span>
+    </div>
+    <div class="card-body">
+      <p class="desc">指定車站當下停靠中與即將進站的列車。</p>
+      <div class="form-row">
+        <div class="field"><label>車站</label>
+          <input id="tra-lb-station" data-cb-sys="tra" value="板橋" placeholder="輸入 / 選擇車站" /></div>
+        <button class="btn primary" onclick="queryLiveboard()">查詢</button>
+      </div>
+      <div id="tra-lb-result"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="card-num">參</div>
+      <h2 class="serif">全網誤點排行</h2>
+      <span class="card-meta">每 30 秒更新</span>
+    </div>
+    <div class="card-body">
+      <p class="desc">列出全網當前誤點達指定門檻的車次，依誤點分鐘排序。</p>
+      <div class="form-row">
+        <div class="field"><label>門檻（分鐘）</label>
+          <input id="delay-threshold" type="number" value="3" min="0" style="width:120px; min-width:0" /></div>
+        <button class="btn primary" onclick="queryDelays()">查詢</button>
+        <button class="btn ghost" id="delay-auto-btn" onclick="toggleDelayAuto()">自動更新</button>
+      </div>
+      <div id="delay-result"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 高鐵 -->
+<section id="tab-thsr" class="hidden">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-num">壹</div>
+      <h2 class="serif">對號座剩餘狀態</h2>
+      <span class="card-meta">每 10 分鐘更新</span>
+    </div>
+    <div class="card-body">
+      <p class="desc">合法管道下唯一能取得「座位數狀態」的資料 — 顯示每班車各車廂等級的售出情形。</p>
+      <div class="form-row">
+        <div class="field"><label>起站（留空查全部）</label>
+          <input id="thsr-origin" data-cb-sys="thsr" placeholder="輸入 / 選擇高鐵站" /></div>
+        <button class="btn primary" onclick="queryTHSR()">查詢</button>
+      </div>
+      <div id="thsr-result"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="card-num">貳</div>
+      <h2 class="serif">高鐵票價</h2>
+    </div>
+    <div class="card-body">
+      <p class="desc">指定起訖站查標準艙 / 商務艙 / 自由座票價。</p>
+      <div class="form-row">
+        <div class="field"><label>起站</label>
+          <input id="thsr-fare-o" data-cb-sys="thsr" value="台北" /></div>
+        <div class="field"><label>訖站</label>
+          <input id="thsr-fare-d" data-cb-sys="thsr" value="左營" /></div>
+        <button class="btn primary" onclick="queryTHSRFare()">查詢</button>
+      </div>
+      <div id="thsr-fare" class="fare-block"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 地圖 -->
+<section id="tab-map" class="hidden">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-num">＊</div>
+      <h2 class="serif">全台站點地圖</h2>
+      <span class="card-meta">點圖選站</span>
+    </div>
+    <div class="card-body">
+      <p class="desc">紅點為台鐵 245 站，藍點為高鐵 12 站。點 marker 可彈出資訊與「設為起 / 訖站」快捷鍵。</p>
+      <div class="map-controls">
+        <div class="seg" id="map-system-seg">
+          <button class="active" data-sys="all">全部</button>
+          <button data-sys="TRA">台鐵</button>
+          <button data-sys="THSR">高鐵</button>
+        </div>
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-2); cursor:pointer">
+          <input type="checkbox" id="map-show-lines" checked style="min-width:0; width:auto; margin:0" />
+          顯示鐵道路線
+        </label>
+        <div class="map-legend">
+          <span><i class="legend-dot tra"></i>台鐵</span>
+          <span><i class="legend-dot thsr"></i>高鐵</span>
+        </div>
+      </div>
+      <div id="map"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 監控 -->
+<section id="tab-watch" class="hidden">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-num">壹</div>
+      <h2 class="serif">新增監控</h2>
+    </div>
+    <div class="card-body">
+      <p class="desc">高鐵餘票：指定車次某等級車廂由售完變為有座時通知。台鐵誤點：誤點分鐘或停靠站變化時通知。可從台鐵或高鐵頁面表格直接點「加監控」自動帶入。</p>
+      <div class="form-row">
+        <div class="field"><label>類型</label>
+          <select id="w-kind">
+            <option value="thsr_seat">高鐵餘票</option>
+            <option value="tra_train">台鐵誤點</option>
+          </select>
+        </div>
+        <div class="field"><label>車次號</label><input id="w-train" placeholder="例：1247" /></div>
+        <div class="field"><label>起站（高鐵用）</label>
+          <input id="w-origin" data-cb-sys="thsr" placeholder="輸入 / 選擇高鐵站" /></div>
+        <div class="field"><label>檢查週期（秒）</label><input id="w-interval" type="number" value="60" min="30" /></div>
+        <button class="btn primary" onclick="addWatch()">建立</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="card-num">貳</div><h2 class="serif">進行中</h2></div>
+    <div class="event-list" id="watch-list"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="card-num">參</div><h2 class="serif">事件</h2>
+      <span class="card-meta">每 5 秒輪詢</span></div>
+    <div class="event-list" id="events"></div>
+  </div>
+</section>
+
+<!-- 說明 -->
+<section id="tab-help" class="hidden">
+  <div class="card">
+    <div class="card-head"><div class="card-num">？</div><h2 class="serif">系統能做與不能做</h2></div>
+    <div class="card-body help">
+      <p style="color:var(--ink-2)">台鐵未公開「車廂剩多少位」「座號是否售出」這類粒度的資料 — 連台鐵自家訂票系統都是售票成功後才告知乘客車廂與座位。本系統採合法路徑可取得的最高粒度資料。</p>
+      <h3>可查詢<span class="badge yes">YES</span></h3>
+      <ul>
+        <li>台鐵 OD 區間時刻表，每四小時更新</li>
+        <li>台鐵單站到離站看板，延遲約兩分鐘</li>
+        <li>台鐵車次目前位置與誤點分鐘</li>
+        <li>高鐵對號座剩餘狀態，當日每十分鐘更新</li>
+        <li>高鐵退票釋出即時通知（監控頁）</li>
+        <li>台鐵車次誤點變化即時通知（監控頁）</li>
+        <li>地圖檢視 245 座台鐵站與 12 座高鐵站</li>
+      </ul>
+      <h3>無法做到<span class="badge no">NO</span></h3>
+      <ul>
+        <li>台鐵特定車廂剩多少個座位</li>
+        <li>台鐵指定座號是否售出</li>
+        <li>爬 railway.gov.tw 剩餘座位頁面（reCAPTCHA v3 阻擋，且該頁回應僅為「全程有座／無座」非具體張數）</li>
+      </ul>
+      <h3>資料來源</h3>
+      <ul>
+        <li><a href="https://tdx.transportdata.tw/" target="_blank">TDX 運輸資料流通服務</a> 軌道 v3（TRA）+ v2（THSR）API</li>
+        <li>地圖底圖：<a href="https://www.openstreetmap.org" target="_blank">OpenStreetMap</a> 貢獻者</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- 車次詳情抽屜 -->
+<div class="drawer-backdrop" id="drawer-backdrop" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3 class="serif" id="drawer-title">車次詳情</h3>
+    <button class="drawer-close" onclick="closeDrawer()" aria-label="關閉">×</button>
+  </div>
+  <div class="drawer-meta" id="drawer-meta"></div>
+  <div id="drawer-position" style="padding: 8px 24px; font-size: 13px; border-bottom: 1px solid var(--line-soft);"></div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<!-- 通知開關（浮動於右下） -->
+<button class="notif-toggle" id="notif-toggle" onclick="toggleNotif()"
+        style="position:fixed; right:18px; bottom:18px; z-index: 50;">
+  桌面通知 <span id="notif-state">未啟用</span>
+</button>
+
+<script>
+const $ = id => document.getElementById(id);
+let lastEventTs = 0;
+let allStations = { tra: [], thsr: [] };
+let mapInst = null, mapLayer = null, mapFilter = 'all';
+
+async function api(path, opts={}) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+async function refreshStatus() {
+  try {
+    const s = await api('/api/status');
+    const tag = $('cred-tag'); const dot = $('hd-dot');
+    if (s.has_credentials) {
+      tag.textContent = '已連線'; dot.className = 'hd-dot ok';
+      $('nokey').classList.add('hidden');
+      loadStations();
+    } else {
+      tag.textContent = '未設定金鑰'; dot.className = 'hd-dot bad';
+      $('nokey').classList.remove('hidden');
+    }
+    $('cfg-path').textContent = s.config_path;
+  } catch (e) { console.error(e); }
+}
+function showConfig() { $('config-panel').classList.remove('hidden'); }
+function hideConfig() { $('config-panel').classList.add('hidden'); }
+async function saveConfig() {
+  const id = $('cfg-id').value.trim();
+  const secret = $('cfg-secret').value.trim();
+  if (!id || !secret) { alert('兩個欄位都要填'); return; }
+  await api('/api/config', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({tdx_client_id: id, tdx_client_secret: secret})
+  });
+  hideConfig();
+  await refreshStatus();
+}
+
+// ---- 站清單載入 ----
+async function loadStations() {
+  if (allStations.tra.length && allStations.thsr.length) return;
+  try {
+    const data = await api('/api/stations/all');
+    allStations = data;
+    if (mapInst) renderMarkers();
+  } catch (e) { console.error('load stations', e); }
+}
+
+// ---- 自製 combobox ----
+function mountAllCombobox() {
+  document.querySelectorAll('input[data-cb-sys]').forEach(mountCombobox);
+}
+function mountCombobox(input) {
+  if (input.dataset.cbMounted) return;
+  input.dataset.cbMounted = '1';
+  input.classList.add('cbi');
+  const sys = input.dataset.cbSys;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'combobox';
+  const inputWrap = document.createElement('div');
+  inputWrap.className = 'combobox-input';
+  const arrow = document.createElement('button');
+  arrow.className = 'cb-arrow'; arrow.type = 'button';
+  arrow.textContent = '▾';
+  const list = document.createElement('div');
+  list.className = 'combobox-list';
+
+  input.parentNode.insertBefore(wrap, input);
+  inputWrap.appendChild(input);
+  inputWrap.appendChild(arrow);
+  wrap.appendChild(inputWrap);
+  wrap.appendChild(list);
+
+  const norm = s => (s || '').replace(/台/g, '臺').toLowerCase();
+  const getSrc = () => sys === 'tra' ? allStations.tra : allStations.thsr;
+
+  function render(filter) {
+    const src = getSrc();
+    if (!src.length) {
+      list.innerHTML = '<div class="cb-empty">站點載入中…</div>';
+      return;
+    }
+    const nf = norm(filter || '');
+    const matches = !nf ? src : src.filter(s =>
+      norm(s.name_zh).includes(nf)
+      || (s.name_en || '').toLowerCase().includes(nf)
+      || (s.id || '').includes(filter)
+    );
+    if (!matches.length) {
+      list.innerHTML = '<div class="cb-empty">沒有符合「' + filter + '」的車站</div>';
+      return;
+    }
+    list.innerHTML = matches.slice(0, 200).map(s =>
+      `<div class="cb-item" data-name="${s.name_zh}">
+        <span>${s.name_zh}<span class="en" style="margin-left:10px">${s.name_en || ''}</span></span>
+        <span class="id">${s.id || ''}</span>
+      </div>`
+    ).join('');
+    list.querySelectorAll('.cb-item').forEach(el => {
+      el.addEventListener('mousedown', e => {
+        e.preventDefault();
+        input.value = el.dataset.name;
+        wrap.classList.remove('open');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+  }
+  function open(useFilter) {
+    render(useFilter ? input.value : '');
+    wrap.classList.add('open');
+  }
+  function close() { wrap.classList.remove('open'); }
+
+  arrow.addEventListener('click', e => {
+    e.preventDefault();
+    if (wrap.classList.contains('open')) close();
+    else { open(false); input.focus(); }
+  });
+  input.addEventListener('focus', () => open(true));
+  input.addEventListener('input', () => open(true));
+  input.addEventListener('blur', () => setTimeout(close, 180));
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const first = list.querySelector('.cb-item');
+      if (first) {
+        list.querySelectorAll('.cb-item').forEach(x => x.classList.remove('active'));
+        first.classList.add('active');
+      }
+    }
+  });
+}
+
+// ---- Tabs ----
+document.querySelectorAll('nav.tabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('nav.tabs button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    ['tra','thsr','map','watch','help'].forEach(t => {
+      $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab);
+    });
+    if (b.dataset.tab === 'map') initMap();
+  });
+});
+
+// ---- 通用表格 ----
+function renderTable(rows, columns, target) {
+  if (!rows || rows.length === 0) {
+    target.innerHTML = '<div class="empty">沒有符合條件的資料</div>'; return;
+  }
+  const head = columns.map(c => `<th>${c.label}</th>`).join('');
+  const body = rows.map(r =>
+    '<tr>' + columns.map(c => {
+      const v = c.render ? c.render(r) : (r[c.key] ?? '');
+      const cls = c.cls ? ` class="${c.cls}"` : '';
+      return `<td${cls}>${v}</td>`;
+    }).join('') + '</tr>'
+  ).join('');
+  target.innerHTML = `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+// ---- 台鐵 OD ----
+async function queryOD() {
+  const o = $('tra-o').value.trim(), d = $('tra-d').value.trim();
+  const date = $('tra-date').value;
+  const target = $('tra-od-result');
+  target.innerHTML = '<div class="empty">查詢中…</div>';
+  try {
+    const url = `/api/tra/od?o=${encodeURIComponent(o)}&d=${encodeURIComponent(d)}` + (date ? `&date=${date}` : '');
+    const rows = await api(url);
+    renderTable(rows, [
+      {label:'車次', key:'train_no', cls:'train-no'},
+      {label:'車種', key:'train_type'},
+      {label:'發車', key:'depart', cls:'time'},
+      {label:'到達', key:'arrive', cls:'time'},
+      {label:'起訖', render:r => `${r.start_station||''} → ${r.end_station||''}`},
+      {label:'備註', key:'note'},
+      {label:'操作', render:r => `<button class="btn ghost small" onclick="quickWatch('tra_train','${r.train_no}','')">加監控</button>`},
+    ], target);
+  } catch (e) { target.innerHTML = `<div class="err">${e.message}</div>`; }
+}
+
+async function queryLiveboard() {
+  const s = $('tra-lb-station').value.trim();
+  const target = $('tra-lb-result');
+  target.innerHTML = '<div class="empty">查詢中…</div>';
+  try {
+    const rows = await api(`/api/tra/liveboard?station=${encodeURIComponent(s)}`);
+    renderTable(rows, [
+      {label:'車次', key:'train_no', cls:'train-no'},
+      {label:'車種', key:'train_type'},
+      {label:'終點', key:'ending'},
+      {label:'時刻', key:'scheduled', cls:'time'},
+      {label:'誤點', render:r => (r.delay_min ?? '') + (r.delay_min ? ' 分' : '')},
+      {label:'月台', key:'platform'},
+      {label:'狀態', key:'running_status'},
+    ], target);
+  } catch (e) { target.innerHTML = `<div class="err">${e.message}</div>`; }
+}
+
+async function queryTHSR() {
+  const origin = $('thsr-origin').value.trim();
+  const target = $('thsr-result');
+  target.innerHTML = '<div class="empty">查詢中…</div>';
+  try {
+    const url = '/api/thsr/seats' + (origin ? `?origin=${encodeURIComponent(origin)}` : '');
+    const rows = await api(url);
+    renderTable(rows, [
+      {label:'車次', key:'train_no', cls:'train-no'},
+      {label:'起站', key:'station'},
+      {label:'發車', key:'depart', cls:'time'},
+      {label:'往', key:'ending'},
+      {label:'座位狀態', render: r => {
+        const pills = (r.seats||[]).map(s =>
+          `<span class="seat-pill s${s.status_code}">${s.car_class}　${s.status}</span>`
+        ).join('');
+        return `<div class="seat-cell">${pills}</div>`;
+      }},
+      {label:'操作', render:r => `<button class="btn ghost small" onclick="quickWatch('thsr_seat','${r.train_no}','${r.station||''}')">加監控</button>`},
+    ], target);
+  } catch (e) { target.innerHTML = `<div class="err">${e.message}</div>`; }
+}
+
+// 從表格快速建立監控
+function quickWatch(kind, train_no, origin) {
+  $('w-kind').value = kind;
+  $('w-train').value = train_no;
+  $('w-origin').value = origin || '';
+  document.querySelector('nav.tabs button[data-tab="watch"]').click();
+  setTimeout(() => addWatch(), 100);
+}
+
+async function addWatch() {
+  const kind = $('w-kind').value;
+  const train_no = $('w-train').value.trim();
+  const origin = $('w-origin').value.trim();
+  const interval_sec = Math.max(30, parseInt($('w-interval').value || '60'));
+  if (!train_no) { alert('需要車次號'); return; }
+  try {
+    await api('/api/watch', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({kind, interval_sec, params: {train_no, origin}})
+    });
+    await refreshWatch();
+  } catch (e) { alert(e.message); }
+}
+async function removeWatch(id) {
+  await api('/api/watch/' + id, {method: 'DELETE'});
+  await refreshWatch();
+}
+async function refreshWatch() {
+  try {
+    const list = await api('/api/watch');
+    if (!list.length) { $('watch-list').innerHTML = '<div class="empty">沒有監控中的任務</div>'; return; }
+    $('watch-list').innerHTML = list.map(t => `
+      <div class="event-row">
+        <span class="tag-kind">${t.kind === 'thsr_seat' ? '高鐵餘票' : '台鐵誤點'}</span>
+        <span class="msg">
+          <span class="train-no" style="font-family:'JetBrains Mono',monospace;font-weight:600;color:var(--red-dark)">${t.params.train_no || ''}</span>
+          ${t.params.origin ? `<span style="color:var(--ink-3)">　·　${t.params.origin}</span>` : ''}
+          <span style="color:var(--ink-3); margin-left:10px; font-size:11px">每 ${t.interval_sec} 秒</span>
+        </span>
+        <button class="btn ghost small" onclick="removeWatch('${t.id}')">刪除</button>
+      </div>
+    `).join('');
+  } catch (e) { console.error(e); }
+}
+async function pollEvents() {
+  try {
+    const evts = await api('/api/events' + (lastEventTs ? `?since=${lastEventTs}` : ''));
+    if (evts.length) {
+      const old = $('events').innerHTML.includes('empty') ? '' : $('events').innerHTML;
+      const fresh = evts.reverse().map(e => {
+        const t = new Date(e.at*1000);
+        const hh = String(t.getHours()).padStart(2,'0');
+        const mm = String(t.getMinutes()).padStart(2,'0');
+        const ss = String(t.getSeconds()).padStart(2,'0');
+        return `<div class="event-row"><span class="ts">${hh}:${mm}:${ss}</span><span class="msg">${e.message}</span></div>`;
+      }).join('');
+      $('events').innerHTML = fresh + old;
+      lastEventTs = Math.max(...evts.map(e => e.at), lastEventTs);
+    } else if (!$('events').innerHTML.trim()) {
+      $('events').innerHTML = '<div class="empty">尚無事件</div>';
+    }
+  } catch (e) { console.error(e); }
+}
+
+// ---- 地圖 ----
+function initMap() {
+  if (mapInst) { setTimeout(()=>mapInst.invalidateSize(), 100); return; }
+  mapInst = L.map('map', { zoomControl: true }).setView([23.7, 121.0], 7);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap',
+    maxZoom: 18,
+  }).addTo(mapInst);
+  mapLayer = L.layerGroup().addTo(mapInst);
+  renderMarkers();
+}
+function renderMarkers() {
+  if (!mapLayer) return;
+  mapLayer.clearLayers();
+  const stations = [];
+  if (mapFilter === 'all' || mapFilter === 'TRA') stations.push(...allStations.tra);
+  if (mapFilter === 'all' || mapFilter === 'THSR') stations.push(...allStations.thsr);
+  stations.forEach(s => {
+    if (!s.lat || !s.lon) return;
+    const isTHSR = s.system === 'THSR';
+    const marker = L.circleMarker([s.lat, s.lon], {
+      radius: isTHSR ? 7 : 5,
+      fillColor: isTHSR ? '#1d4e89' : '#c8362c',
+      color: '#fff', weight: 2, fillOpacity: 0.9,
+    }).addTo(mapLayer);
+    marker.bindPopup(buildPopup(s));
+  });
+}
+function buildPopup(s) {
+  const safe = (s.name_zh || '').replace(/'/g, "\\'");
+  const sys = s.system === 'THSR' ? '高鐵' : '台鐵';
+  const cls = s.system === 'THSR' ? 'thsr' : 'tra';
+  return `
+    <div>
+      <b>${s.name_zh || ''}</b>
+      <span style="color:var(--ink-3); font-size:12px; margin-left:6px">${s.name_en || ''}</span>
+      <div style="font-size:11px; color:var(--ink-3); margin-top:4px; letter-spacing:1px">
+        <i class="legend-dot ${cls}" style="display:inline-block; vertical-align:middle"></i>
+        ${sys} · ${s.id || ''}
+      </div>
+      <div class="popup-actions">
+        <button class="popup-btn red" onclick="useStation('${s.system}','${safe}','o')">設為起站</button>
+        <button class="popup-btn" onclick="useStation('${s.system}','${safe}','d')">設為訖站</button>
+      </div>
+    </div>`;
+}
+function useStation(sys, name, kind) {
+  if (sys === 'TRA') {
+    if (kind === 'o') $('tra-o').value = name;
+    else $('tra-d').value = name;
+    document.querySelector('nav.tabs button[data-tab="tra"]').click();
+  } else {
+    $('thsr-origin').value = name;
+    $('w-origin').value = name;
+    document.querySelector('nav.tabs button[data-tab="thsr"]').click();
+  }
+}
+document.querySelectorAll('#map-system-seg button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#map-system-seg button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    mapFilter = b.dataset.sys;
+    renderMarkers();
+  });
+});
+
+// ---- 車次詳情抽屜 ----
+async function openDrawer(trainNo) {
+  $('drawer-backdrop').classList.add('open');
+  $('drawer').classList.add('open');
+  $('drawer-title').textContent = `車次 ${trainNo}`;
+  $('drawer-meta').textContent = '載入中…';
+  $('drawer-body').innerHTML = '<div class="empty">查詢中…</div>';
+  try {
+    const date = $('tra-date').value || '';
+    const url = `/api/tra/train?train_no=${encodeURIComponent(trainNo)}` + (date ? `&date=${date}` : '');
+    const d = await api(url);
+    const oId = findStationId('tra', $('tra-o').value.trim());
+    const dId = findStationId('tra', $('tra-d').value.trim());
+    $('drawer-meta').innerHTML =
+      `<b>${d.train_type || ''}</b> · ${d.start_station || ''} → ${d.end_station || ''}` +
+      (d.head_sign ? ` · ${d.head_sign}` : '') +
+      (d.note ? `<div style="margin-top:6px; color:var(--ink-2)">${d.note}</div>` : '');
+    if (!d.stops || !d.stops.length) {
+      $('drawer-body').innerHTML = '<div class="empty">找不到停靠資料</div>';
+      return;
+    }
+    $('drawer-body').innerHTML = d.stops.map(s => {
+      const isO = s.station_id === oId;
+      const isD = s.station_id === dId;
+      const cls = isO ? 'is-origin' : (isD ? 'is-dest' : '');
+      return `<div class="stop-row ${cls}">
+        <div class="stop-seq">${s.seq || '·'}</div>
+        <div class="stop-name">${s.station || ''}</div>
+        <div class="stop-time">
+          ${s.arrive ? `<span class="a">到</span>${s.arrive}` : ''}
+          ${s.depart ? `<span class="a" style="margin-left:8px">發</span>${s.depart}` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    $('drawer-body').innerHTML = `<div class="err">${e.message}</div>`;
+  }
+}
+function closeDrawer() {
+  $('drawer-backdrop').classList.remove('open');
+  $('drawer').classList.remove('open');
+}
+function findStationId(sys, name) {
+  const list = sys === 'tra' ? allStations.tra : allStations.thsr;
+  const norm = s => (s || '').replace(/台/g, '臺');
+  const n = norm(name);
+  return (list.find(s => norm(s.name_zh) === n) || {}).id;
+}
+
+// ---- 票價 ----
+async function queryFare() {
+  const o = $('tra-o').value.trim(), d = $('tra-d').value.trim();
+  if (!o || !d) return;
+  const target = $('tra-fare');
+  target.innerHTML = '<div class="empty">查票價中…</div>';
+  try {
+    const rows = await api(`/api/tra/fare?o=${encodeURIComponent(o)}&d=${encodeURIComponent(d)}`);
+    if (!rows.length) { target.innerHTML = ''; return; }
+    const html = `<h3 style="font-family:'Noto Serif TC',serif; margin:14px 0 4px; font-size:15px">票價</h3>
+      <div class="fare-grid">${rows.map(r => `
+        <div class="fare-card">
+          <div class="ft">${r.train_type || '—'}</div>
+          <div class="fdist">${r.distance_km ? r.distance_km + ' km' : ''}</div>
+          ${(r.fares || []).slice(0,4).map(f => `
+            <div class="fline">
+              <span>${f.fare_class || f.ticket_type || '—'}</span>
+              <span class="price">NT$ ${f.price ?? '—'}</span>
+            </div>`).join('')}
+        </div>`).join('')}</div>`;
+    target.innerHTML = html;
+  } catch (e) { target.innerHTML = `<div class="err">${e.message}</div>`; }
+}
+
+async function queryTHSRFare() {
+  const o = $('thsr-fare-o').value.trim(), d = $('thsr-fare-d').value.trim();
+  const target = $('thsr-fare');
+  target.innerHTML = '<div class="empty">查票價中…</div>';
+  try {
+    const rows = await api(`/api/thsr/fare?o=${encodeURIComponent(o)}&d=${encodeURIComponent(d)}`);
+    if (!rows.length) { target.innerHTML = '<div class="empty">沒有票價資料</div>'; return; }
+    // 把多筆 row 的所有 fares 合併
+    const all = [];
+    rows.forEach(r => (r.fares || []).forEach(f => all.push({...f, route: `${r.origin} → ${r.destination}`})));
+    const byClass = {};
+    all.forEach(f => {
+      const k = f.car_class || f.ticket_type || '—';
+      byClass[k] = byClass[k] || [];
+      byClass[k].push(f);
+    });
+    target.innerHTML = `<div class="fare-grid">${Object.entries(byClass).map(([k, fs]) => `
+      <div class="fare-card">
+        <div class="ft">${k}</div>
+        ${fs.slice(0,4).map(f => `
+          <div class="fline">
+            <span>${f.fare_class || f.ticket_type || '—'}</span>
+            <span class="price">NT$ ${f.price ?? '—'}</span>
+          </div>`).join('')}
+      </div>`).join('')}</div>`;
+  } catch (e) { target.innerHTML = `<div class="err">${e.message}</div>`; }
+}
+
+// ---- 收藏 ----
+const FAV_KEY = 'tra-favorites-v1';
+function favList() {
+  try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); } catch { return []; }
+}
+function favSave(list) { localStorage.setItem(FAV_KEY, JSON.stringify(list)); }
+function favAdd(sys) {
+  const o = $('tra-o').value.trim(), d = $('tra-d').value.trim();
+  if (!o || !d) { alert('請先填好起訖站'); return; }
+  const list = favList();
+  const exists = list.some(f => f.sys === sys && f.o === o && f.d === d);
+  if (exists) { alert('已在收藏中'); return; }
+  list.push({sys, o, d});
+  favSave(list);
+  renderFavorites();
+}
+function favRemove(idx) {
+  const list = favList();
+  list.splice(idx, 1);
+  favSave(list);
+  renderFavorites();
+}
+function favApply(sys, o, d) {
+  if (sys === 'tra') {
+    $('tra-o').value = o; $('tra-d').value = d;
+    queryOD();
+  }
+}
+function renderFavorites() {
+  const target = $('fav-tra');
+  if (!target) return;
+  const list = favList().filter(f => f.sys === 'tra');
+  if (!list.length) {
+    target.innerHTML = '<span class="fav-label">常用</span><span class="fav-empty">查完按「★ 加收藏」可儲存常用路線</span>';
+    return;
+  }
+  target.innerHTML = '<span class="fav-label">常用</span>' + list.map((f, i) => `
+    <span class="fav-chip">
+      <span onclick="favApply('${f.sys}','${f.o}','${f.d}')">${f.o} → ${f.d}</span>
+      <span class="x" onclick="favRemove(${i})" title="移除">×</span>
+    </span>`).join('');
+}
+
+// ---- 桌面通知 ----
+let notifEnabled = false;
+function updateNotifBtn() {
+  const btn = $('notif-toggle');
+  if (Notification.permission === 'granted') {
+    notifEnabled = true;
+    btn.classList.add('on');
+    $('notif-state').textContent = '已啟用';
+  } else if (Notification.permission === 'denied') {
+    btn.classList.remove('on');
+    $('notif-state').textContent = '已拒絕';
+  } else {
+    btn.classList.remove('on');
+    $('notif-state').textContent = '未啟用';
+  }
+}
+async function toggleNotif() {
+  if (!('Notification' in window)) { alert('此瀏覽器不支援桌面通知'); return; }
+  if (Notification.permission === 'default') {
+    const r = await Notification.requestPermission();
+    notifEnabled = (r === 'granted');
+  } else if (Notification.permission === 'granted') {
+    notifEnabled = !notifEnabled;
+  }
+  updateNotifBtn();
+}
+function pushNotification(title, body) {
+  if (!notifEnabled || Notification.permission !== 'granted') return;
+  try { new Notification(title, { body, icon: '' }); } catch(e) {}
+}
+
+// ---- 下一班 highlight ----
+function markNextDeparture(rows, target) {
+  const now = new Date();
+  const nowHHMM = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+  const trs = target.querySelectorAll('tbody tr');
+  let foundNext = false;
+  rows.forEach((r, i) => {
+    if (!r.depart) return;
+    const tr = trs[i];
+    if (!tr) return;
+    if (r.depart < nowHHMM) tr.classList.add('past');
+    else if (!foundNext) {
+      tr.classList.add('next-departure');
+      foundNext = true;
+    }
+  });
+}
+
+// ---- 鍵盤快捷鍵 ----
+const TAB_ORDER = ['tra','thsr','map','watch','help'];
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      // Enter 在輸入框送出該區塊查詢
+      const sec = e.target.closest('section');
+      if (sec && sec.id === 'tab-tra') {
+        if (e.target.id.startsWith('tra-lb')) queryLiveboard();
+        else queryOD();
+      } else if (sec && sec.id === 'tab-thsr') {
+        if (e.target.id.startsWith('thsr-fare')) queryTHSRFare();
+        else queryTHSR();
+      } else if (sec && sec.id === 'tab-watch') {
+        addWatch();
+      }
+    }
+    if (e.key === 'Escape') closeDrawer();
+    return;
+  }
+  if (e.key === 'Escape') closeDrawer();
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= TAB_ORDER.length) {
+    document.querySelector(`nav.tabs button[data-tab="${TAB_ORDER[n-1]}"]`).click();
+  }
+});
+
+// 改寫 queryOD 為附帶票價 + 下一班高亮 + 可點車次號
+const origQueryOD = queryOD;
+queryOD = async function() {
+  const o = $('tra-o').value.trim(), d = $('tra-d').value.trim();
+  const date = $('tra-date').value;
+  const target = $('tra-od-result');
+  target.innerHTML = '<div class="empty">查詢中…</div>';
+  try {
+    const url = `/api/tra/od?o=${encodeURIComponent(o)}&d=${encodeURIComponent(d)}` + (date ? `&date=${date}` : '');
+    const rows = await api(url);
+    renderTable(rows, [
+      {label:'車次', render: r => `<span class="train-no clickable" onclick="openDrawer('${r.train_no}')">${r.train_no || ''}</span>`, cls:'train-no clickable'},
+      {label:'車種', key:'train_type'},
+      {label:'發車', key:'depart', cls:'time'},
+      {label:'到達', key:'arrive', cls:'time'},
+      {label:'起訖', render:r => `${r.start_station||''} → ${r.end_station||''}`},
+      {label:'備註', key:'note'},
+      {label:'操作', render:r => `<button class="btn ghost small" onclick="quickWatch('tra_train','${r.train_no}','')">加監控</button>`},
+    ], target);
+    markNextDeparture(rows, target);
+    queryFare();
+  } catch (e) { target.innerHTML = `<div class="err">${e.message}</div>`; }
+};
+
+// 改寫 pollEvents：新事件推桌面通知
+const origPollEvents = pollEvents;
+pollEvents = async function() {
+  try {
+    const evts = await api('/api/events' + (lastEventTs ? `?since=${lastEventTs}` : ''));
+    if (evts.length) {
+      // 推通知
+      evts.forEach(e => pushNotification('列車監控', e.message));
+      const old = $('events').innerHTML.includes('empty') ? '' : $('events').innerHTML;
+      const fresh = evts.slice().reverse().map(e => {
+        const t = new Date(e.at*1000);
+        const hh = String(t.getHours()).padStart(2,'0');
+        const mm = String(t.getMinutes()).padStart(2,'0');
+        const ss = String(t.getSeconds()).padStart(2,'0');
+        return `<div class="event-row"><span class="ts">${hh}:${mm}:${ss}</span><span class="msg">${e.message}</span></div>`;
+      }).join('');
+      $('events').innerHTML = fresh + old;
+      lastEventTs = Math.max(...evts.map(e => e.at), lastEventTs);
+    } else if (!$('events').innerHTML.trim()) {
+      $('events').innerHTML = '<div class="empty">尚無事件</div>';
+    }
+  } catch (e) { console.error(e); }
+};
+
+// ---- 鐵道線 ----
+let shapes = null, shapeLayer = null;
+async function loadShapes() {
+  if (shapes) return shapes;
+  try {
+    shapes = await api('/api/tra/shapes');
+  } catch (e) { console.error('shapes', e); shapes = []; }
+  return shapes;
+}
+async function renderShapes() {
+  if (!mapInst) return;
+  if (shapeLayer) { mapInst.removeLayer(shapeLayer); shapeLayer = null; }
+  if (!$('map-show-lines').checked) return;
+  const list = await loadShapes();
+  shapeLayer = L.layerGroup().addTo(mapInst);
+  list.forEach(s => {
+    if (!s.coords || s.coords.length < 2) return;
+    L.polyline(s.coords, {
+      color: '#c8362c', weight: 2.5, opacity: 0.55,
+    }).bindTooltip(s.name, { sticky: true }).addTo(shapeLayer);
+  });
+  // 高鐵線（近似直線，南港 → 左營，從站點順序連起來）
+  if (allStations.thsr.length) {
+    const ordered = [...allStations.thsr].sort((a,b) => b.lat - a.lat);
+    const coords = ordered.map(s => [s.lat, s.lon]).filter(c => c[0] && c[1]);
+    if (coords.length >= 2) {
+      L.polyline(coords, { color: '#1d4e89', weight: 3, opacity: 0.55, dashArray: '6,6' })
+        .bindTooltip('高鐵', { sticky: true }).addTo(shapeLayer);
+    }
+  }
+}
+
+// ---- 誤點排行 ----
+let delayAutoTimer = null;
+let lastDelayRows = [];
+async function queryDelays() {
+  const threshold = parseInt($('delay-threshold').value || '0', 10);
+  const target = $('delay-result');
+  target.innerHTML = '<div class="empty">查詢中…</div>';
+  try {
+    const rows = await api(`/api/tra/delays?min_delay=${threshold}`);
+    lastDelayRows = rows;
+    if (!rows.length) {
+      target.innerHTML = `<div class="empty">目前沒有誤點達 ${threshold} 分鐘的車次</div>`;
+      return;
+    }
+    const head = `<div class="table-toolbar">
+      <span class="count">${rows.length} 筆 · 門檻 ${threshold} 分</span>
+      <button class="icon-btn" onclick="exportCSV(delaysAsCSV(lastDelayRows), 'delays.csv')">匯出 CSV</button>
+    </div>`;
+    const body = rows.map(r => {
+      const dm = r.delay_min || 0;
+      const cls = dm >= 10 ? 'bad' : dm >= 5 ? 'warn' : '';
+      return `<div class="delay-row">
+        <div class="delay-min ${cls}">+${dm} 分</div>
+        <div class="delay-train clickable" style="cursor:pointer" onclick="openDrawer('${r.train_no}')">${r.train_no}</div>
+        <div>${r.station || ''}</div>
+        <div class="delay-status">${r.train_status === 0 ? '進站' : (r.train_status === 1 ? '離站' : '')}</div>
+      </div>`;
+    }).join('');
+    target.innerHTML = head + body;
+  } catch (e) { target.innerHTML = `<div class="err">${e.message}</div>`; }
+}
+function delaysAsCSV(rows) {
+  return [['誤點分鐘','車次','所在站','狀態'].join(',')]
+    .concat(rows.map(r => [r.delay_min || 0, r.train_no, r.station || '', r.train_status ?? ''].join(',')))
+    .join('\n');
+}
+function toggleDelayAuto() {
+  const btn = $('delay-auto-btn');
+  if (delayAutoTimer) {
+    clearInterval(delayAutoTimer); delayAutoTimer = null;
+    btn.textContent = '自動更新';
+    btn.classList.remove('primary'); btn.classList.add('ghost');
+  } else {
+    queryDelays();
+    delayAutoTimer = setInterval(queryDelays, 30000);
+    btn.textContent = '停止自動 (30s)';
+    btn.classList.add('primary'); btn.classList.remove('ghost');
+  }
+}
+
+// ---- 車次目前位置（抽屜內顯示）----
+async function loadTrainPosition(trainNo) {
+  try {
+    const pos = await api(`/api/tra/position?train_no=${encodeURIComponent(trainNo)}`);
+    if (!pos || !pos.train_no) {
+      $('drawer-position').innerHTML = '<span style="color:var(--ink-3); font-size:12px">目前無即時位置資料（可能非營運時間或車輛在站外）</span>';
+      return null;
+    }
+    const dm = pos.delay_min || 0;
+    const status = pos.train_status === 0 ? '進站' : (pos.train_status === 1 ? '離站' : '');
+    $('drawer-position').innerHTML = `
+      <b style="color:var(--red-dark)">● 即時位置</b>
+      ${pos.station || '—'} ${status ? `<span style="color:var(--ink-3)">(${status})</span>` : ''}
+      <span style="margin-left:12px; font-family:'JetBrains Mono',monospace;">
+        ${dm > 0 ? `<span style="color:var(--red)">誤點 +${dm} 分</span>` : '<span style="color:var(--green)">準點</span>'}
+      </span>`;
+    return pos;
+  } catch (e) {
+    $('drawer-position').innerHTML = '';
+    return null;
+  }
+}
+
+// ---- CSV 匯出 ----
+function exportCSV(csv, filename) {
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function rowsAsCSV(rows, columns) {
+  const head = columns.map(c => c.label).join(',');
+  const body = rows.map(r => columns.map(c => {
+    let v = c.key ? (r[c.key] ?? '') : '';
+    v = String(v).replace(/"/g, '""');
+    return /[,\n"]/.test(v) ? `"${v}"` : v;
+  }).join(',')).join('\n');
+  return head + '\n' + body;
+}
+
+// ---- 暗色模式 ----
+function applyTheme(t) {
+  document.body.dataset.theme = t;
+  localStorage.setItem('theme', t);
+  $('theme-btn').textContent = t === 'dark' ? '日' : '夜';
+}
+function toggleTheme() {
+  const cur = document.body.dataset.theme || 'light';
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+}
+applyTheme(localStorage.getItem('theme') || 'light');
+
+// ---- 改寫 initMap / renderMarkers + map controls 加入 shape 載入 ----
+const origInitMap = initMap;
+initMap = function() {
+  const isFirst = !mapInst;
+  origInitMap();
+  if (isFirst) renderShapes();
+};
+const origRenderMarkers = renderMarkers;
+renderMarkers = function() {
+  origRenderMarkers();
+  // markers 重畫不需要重畫 shapes（layer 各自獨立）
+};
+const cb = document.getElementById('map-show-lines');
+if (cb) cb.addEventListener('change', renderShapes);
+
+// ---- 抽屜開啟時順便載入即時位置 ----
+const origOpenDrawer = openDrawer;
+openDrawer = async function(trainNo) {
+  $('drawer-position').innerHTML = '';
+  await origOpenDrawer(trainNo);
+  loadTrainPosition(trainNo);
+};
+
+// ---- 各表格加 CSV 匯出按鈕 ----
+const origRenderTable = renderTable;
+renderTable = function(rows, columns, target) {
+  origRenderTable(rows, columns, target);
+  if (!rows || !rows.length) return;
+  const toolbar = document.createElement('div');
+  toolbar.className = 'table-toolbar';
+  toolbar.innerHTML = `<span class="count">${rows.length} 筆</span>
+    <button class="icon-btn">匯出 CSV</button>`;
+  toolbar.querySelector('button').onclick = () => exportCSV(rowsAsCSV(rows, columns), 'export.csv');
+  target.insertBefore(toolbar, target.firstChild);
+};
+
+// ---- 環境判斷：Vercel 部署版隱藏監控 / 金鑰設定 ----
+const IS_LOCAL = ['localhost', '127.0.0.1', '0.0.0.0'].includes(location.hostname);
+if (!IS_LOCAL) {
+  // 隱藏監控 tab
+  const watchTabBtn = document.querySelector('nav.tabs button[data-tab="watch"]');
+  if (watchTabBtn) watchTabBtn.style.display = 'none';
+  const watchSec = document.getElementById('tab-watch');
+  if (watchSec) watchSec.remove();
+  // 隱藏設定金鑰按鈕（部署版用環境變數，無法 web 設定）
+  const cfgBtn = document.querySelector('button.hd-btn[onclick="showConfig()"]');
+  if (cfgBtn) cfgBtn.style.display = 'none';
+  // 隱藏右下浮動通知按鈕（沒監控就沒事件）
+  const nb = document.getElementById('notif-toggle');
+  if (nb) nb.style.display = 'none';
+  // 隱藏「僅本機」標籤
+  document.querySelectorAll('[data-local-only]').forEach(el => el.style.display = 'none');
+}
+
+// 啟動
+$('tra-date').value = new Date().toISOString().slice(0,10);
+mountAllCombobox();
+refreshStatus();
+renderFavorites();
+if (IS_LOCAL) {
+  refreshWatch();
+  pollEvents();
+  updateNotifBtn();
+  setInterval(pollEvents, 5000);
+  setInterval(refreshWatch, 15000);
+}
+</script>
+</body>
+</html>

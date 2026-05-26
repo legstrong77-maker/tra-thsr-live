@@ -1,0 +1,5 @@
+{
+  "_help": "把這個檔案複製為 config.json，到 https://tdx.transportdata.tw/register 註冊免費帳號後，把會員中心的金鑰填到下面兩個欄位",
+  "tdx_client_id": "你的 TDX Client Id",
+  "tdx_client_secret": "你的 TDX Client Secret"
+}
